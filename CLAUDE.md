@@ -1,320 +1,295 @@
-# Claude Development Guide for Zen MCP Server
+# CLAUDE.md
 
-This file contains essential commands and workflows for developing and maintaining the Zen MCP Server when working with Claude. Use these instructions to efficiently run quality checks, manage the server, check logs, and run tests.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Quick Reference Commands
+# Zen MCP Server 开发指南
 
-### Code Quality Checks
+Zen MCP Server 是一个支持多 AI 模型的 MCP (Model Context Protocol) 服务器，为 Claude Code、Gemini CLI、Codex CLI 等 AI 客户端提供丰富的代码分析和开发工具。
 
-Before making any changes or submitting PRs, always run the comprehensive quality checks:
+## 核心架构
 
+### 多层架构设计
+```
+zen-mcp-server/
+├── server.py                 # MCP 服务器主入口，处理 JSON-RPC 协议通信
+├── config.py                 # 配置中心，管理模型设置、版本、环境变量
+├── tools/                    # 工具层 - 各种 AI 驱动的开发工具
+│   ├── shared/              # 共享基础设施
+│   │   ├── base_tool.py     # 所有工具的抽象基类
+│   │   └── workflow/        # 工作流工具的混入类
+│   ├── chat.py             # 聊天工具 - 基础对话和头脑风暴
+│   ├── codereview.py       # 代码审查 - 多轮代码质量分析
+│   ├── debug.py            # 调试工具 - 系统性问题根因分析
+│   ├── planner.py          # 规划工具 - 复杂项目结构化规划
+│   ├── consensus.py        # 共识工具 - 多模型专家意见收集
+│   ├── thinkdeep.py        # 深度思考 - 扩展推理和边缘案例分析
+│   ├── clink.py            # CLI 桥接 - 连接外部 AI CLI 工具
+│   └── [other tools...]    # 其他专用工具
+├── providers/               # 提供商层 - AI 模型提供商抽象
+│   ├── registry.py         # 模型注册表，统一管理所有可用模型
+│   ├── base.py             # 提供商基类
+│   ├── gemini.py           # Google Gemini 模型接入
+│   ├── openai_provider.py  # OpenAI GPT 系列模型接入
+│   ├── openrouter.py       # OpenRouter 多模型聚合服务
+│   ├── xai.py              # xAI Grok 模型接入
+│   └── custom.py           # 自定义/本地模型接入 (Ollama 等)
+├── systemprompts/          # 系统提示词层 - 各工具的专业提示词
+├── utils/                  # 工具层 - 通用功能模块
+│   ├── conversation_memory.py  # 对话记忆管理 - 跨工具上下文持久化
+│   ├── file_utils.py          # 文件处理工具
+│   ├── model_context.py       # 模型上下文管理
+│   └── token_utils.py         # Token 计算和管理
+└── logs/                   # 日志目录 - 服务器运行日志
+```
+
+### 关键设计原则
+
+1. **跨工具对话连续性**：通过 `utils/conversation_memory.py` 实现的对话记忆系统，允许在不同工具之间保持完整的上下文历史。
+
+2. **模型无关架构**：通过 `providers/registry.py` 统一管理多个 AI 提供商，支持动态模型选择和故障转移。
+
+3. **工作流驱动**：复杂工具通过 `tools/shared/workflow/` 实现多步骤工作流，提供系统性的分析和解决方案。
+
+## 开发命令
+
+### 环境设置和启动
 ```bash
-# Activate virtual environment first
-source venv/bin/activate
+# 完整环境设置（推荐首次使用）
+./run-server.sh
 
-# Run all quality checks (linting, formatting, tests)
+# 仅查看配置说明
+./run-server.sh -c
+
+# 启动后跟踪日志
+./run-server.sh -f
+
+# 清理 Python 缓存（解决导入问题）
+./run-server.sh --clear-cache
+```
+
+### 代码质量检查
+```bash
+# 运行完整的代码质量检查（提交前必须运行）
 ./code_quality_checks.sh
 ```
 
-This script automatically runs:
-- Ruff linting with auto-fix
-- Black code formatting 
-- Import sorting with isort
-- Complete unit test suite (excluding integration tests)
-- Verification that all checks pass 100%
+该脚本会自动执行：
+- **Ruff linting** - 代码风格和潜在问题检查，支持自动修复
+- **Black formatting** - 代码格式化，确保一致性
+- **isort** - 导入语句排序和整理
+- **Unit tests** - 完整单元测试套件（排除集成测试）
 
-**Run Integration Tests (requires API keys):**
+### 测试命令
+
+#### 单元测试（无需 API 密钥）
 ```bash
-# Run integration tests that make real API calls
-./run_integration_tests.sh
-
-# Run integration tests + simulator tests
-./run_integration_tests.sh --with-simulator
-```
-
-### Server Management
-
-#### Setup/Update the Server
-```bash
-# Run setup script (handles everything)
-./run-server.sh
-```
-
-This script will:
-- Set up Python virtual environment
-- Install all dependencies
-- Create/update .env file
-- Configure MCP with Claude
-- Verify API keys
-
-#### View Logs
-```bash
-# Follow logs in real-time
-./run-server.sh -f
-
-# Or manually view logs
-tail -f logs/mcp_server.log
-```
-
-### Log Management
-
-#### View Server Logs
-```bash
-# View last 500 lines of server logs
-tail -n 500 logs/mcp_server.log
-
-# Follow logs in real-time
-tail -f logs/mcp_server.log
-
-# View specific number of lines
-tail -n 100 logs/mcp_server.log
-
-# Search logs for specific patterns
-grep "ERROR" logs/mcp_server.log
-grep "tool_name" logs/mcp_activity.log
-```
-
-#### Monitor Tool Executions Only
-```bash
-# View tool activity log (focused on tool calls and completions)
-tail -n 100 logs/mcp_activity.log
-
-# Follow tool activity in real-time
-tail -f logs/mcp_activity.log
-
-# Use simple tail commands to monitor logs
-tail -f logs/mcp_activity.log | grep -E "(TOOL_CALL|TOOL_COMPLETED|ERROR|WARNING)"
-```
-
-#### Available Log Files
-
-**Current log files (with proper rotation):**
-```bash
-# Main server log (all activity including debug info) - 20MB max, 10 backups
-tail -f logs/mcp_server.log
-
-# Tool activity only (TOOL_CALL, TOOL_COMPLETED, etc.) - 20MB max, 5 backups  
-tail -f logs/mcp_activity.log
-```
-
-**For programmatic log analysis (used by tests):**
-```python
-# Import the LogUtils class from simulator tests
-from simulator_tests.log_utils import LogUtils
-
-# Get recent logs
-recent_logs = LogUtils.get_recent_server_logs(lines=500)
-
-# Check for errors
-errors = LogUtils.check_server_logs_for_errors()
-
-# Search for specific patterns
-matches = LogUtils.search_logs_for_pattern("TOOL_CALL.*debug")
-```
-
-### Testing
-
-Simulation tests are available to test the MCP server in a 'live' scenario, using your configured
-API keys to ensure the models are working and the server is able to communicate back and forth. 
-
-**IMPORTANT**: After any code changes, restart your Claude session for the changes to take effect.
-
-#### Run All Simulator Tests
-```bash
-# Run the complete test suite
-python communication_simulator_test.py
-
-# Run tests with verbose output
-python communication_simulator_test.py --verbose
-```
-
-#### Quick Test Mode (Recommended for Time-Limited Testing)
-```bash
-# Run quick test mode - 6 essential tests that provide maximum functionality coverage
-python communication_simulator_test.py --quick
-
-# Run quick test mode with verbose output
-python communication_simulator_test.py --quick --verbose
-```
-
-**Quick mode runs these 6 essential tests:**
-- `cross_tool_continuation` - Cross-tool conversation memory testing (chat, thinkdeep, codereview, analyze, debug)
-- `conversation_chain_validation` - Core conversation threading and memory validation
-- `consensus_workflow_accurate` - Consensus tool with flash model and stance testing
-- `codereview_validation` - CodeReview tool with flash model and multi-step workflows
-- `planner_validation` - Planner tool with flash model and complex planning workflows
-- `token_allocation_validation` - Token allocation and conversation history buildup testing
-
-**Why these 6 tests:** They cover the core functionality including conversation memory (`utils/conversation_memory.py`), chat tool functionality, file processing and deduplication, model selection (flash/flashlite/o3), and cross-tool conversation workflows. These tests validate the most critical parts of the system in minimal time.
-
-**Note:** Some workflow tools (analyze, codereview, planner, consensus, etc.) require specific workflow parameters and may need individual testing rather than quick mode testing.
-
-#### Run Individual Simulator Tests (For Detailed Testing)
-```bash
-# List all available tests
-python communication_simulator_test.py --list-tests
-
-# RECOMMENDED: Run tests individually for better isolation and debugging
-python communication_simulator_test.py --individual basic_conversation
-python communication_simulator_test.py --individual content_validation
-python communication_simulator_test.py --individual cross_tool_continuation
-python communication_simulator_test.py --individual memory_validation
-
-# Run multiple specific tests
-python communication_simulator_test.py --tests basic_conversation content_validation
-
-# Run individual test with verbose output for debugging
-python communication_simulator_test.py --individual memory_validation --verbose
-```
-
-Available simulator tests include:
-- `basic_conversation` - Basic conversation flow with chat tool
-- `content_validation` - Content validation and duplicate detection
-- `per_tool_deduplication` - File deduplication for individual tools
-- `cross_tool_continuation` - Cross-tool conversation continuation scenarios
-- `cross_tool_comprehensive` - Comprehensive cross-tool file deduplication and continuation
-- `line_number_validation` - Line number handling validation across tools
-- `memory_validation` - Conversation memory validation
-- `model_thinking_config` - Model-specific thinking configuration behavior
-- `o3_model_selection` - O3 model selection and usage validation
-- `ollama_custom_url` - Ollama custom URL endpoint functionality
-- `openrouter_fallback` - OpenRouter fallback behavior when only provider
-- `openrouter_models` - OpenRouter model functionality and alias mapping
-- `token_allocation_validation` - Token allocation and conversation history validation
-- `testgen_validation` - TestGen tool validation with specific test function
-- `refactor_validation` - Refactor tool validation with codesmells
-- `conversation_chain_validation` - Conversation chain and threading validation
-- `consensus_stance` - Consensus tool validation with stance steering (for/against/neutral)
-
-**Note**: All simulator tests should be run individually for optimal testing and better error isolation.
-
-#### Run Unit Tests Only
-```bash
-# Run all unit tests (excluding integration tests that require API keys)
+# 运行所有单元测试
 python -m pytest tests/ -v -m "not integration"
 
-# Run specific test file
+# 运行特定测试文件
 python -m pytest tests/test_refactor.py -v
 
-# Run specific test function
+# 运行特定测试函数
 python -m pytest tests/test_refactor.py::TestRefactorTool::test_format_response -v
 
-# Run tests with coverage
+# 生成覆盖率报告
 python -m pytest tests/ --cov=. --cov-report=html -m "not integration"
 ```
 
-#### Run Integration Tests (Uses Free Local Models)
-
-**Setup Requirements:**
+#### 集成测试（需要本地 Ollama）
 ```bash
-# 1. Install Ollama (if not already installed)
-# Visit https://ollama.ai or use brew install ollama
-
-# 2. Start Ollama service
+# 设置本地 Ollama 环境
 ollama serve
-
-# 3. Pull a model (e.g., llama3.2)
 ollama pull llama3.2
-
-# 4. Set environment variable for custom provider
 export CUSTOM_API_URL="http://localhost:11434"
+
+# 运行集成测试
+./run_integration_tests.sh
+
+# 运行集成测试 + 模拟器测试
+./run_integration_tests.sh --with-simulator
 ```
 
-**Run Integration Tests:**
+#### 端到端模拟器测试（需要 API 密钥）
 ```bash
-# Run integration tests that make real API calls to local models
-python -m pytest tests/ -v -m "integration"
+# 运行快速测试模式（6 个核心测试，推荐日常验证）
+python communication_simulator_test.py --quick
 
-# Run specific integration test
-python -m pytest tests/test_prompt_regression.py::TestPromptIntegration::test_chat_normal_prompt -v
+# 运行完整测试套件
+python communication_simulator_test.py
 
-# Run all tests (unit + integration)
-python -m pytest tests/ -v
-```
+# 运行单个测试（推荐用于调试）
+python communication_simulator_test.py --individual basic_conversation
 
-**Note**: Integration tests use the local-llama model via Ollama, which is completely FREE to run unlimited times. Requires `CUSTOM_API_URL` environment variable set to your local Ollama endpoint. They can be run safely in CI/CD but are excluded from code quality checks to keep them fast.
+# 列出所有可用测试
+python communication_simulator_test.py --list-tests
 
-### Development Workflow
-
-#### Before Making Changes
-1. Ensure virtual environment is activated: `source .zen_venv/bin/activate`
-2. Run quality checks: `./code_quality_checks.sh`
-3. Check logs to ensure server is healthy: `tail -n 50 logs/mcp_server.log`
-
-#### After Making Changes
-1. Run quality checks again: `./code_quality_checks.sh`
-2. Run integration tests locally: `./run_integration_tests.sh`
-3. Run quick test mode for fast validation: `python communication_simulator_test.py --quick`
-4. Run relevant specific simulator tests if needed: `python communication_simulator_test.py --individual <test_name>`
-5. Check logs for any issues: `tail -n 100 logs/mcp_server.log`
-6. Restart Claude session to use updated code
-
-#### Before Committing/PR
-1. Final quality check: `./code_quality_checks.sh`
-2. Run integration tests: `./run_integration_tests.sh`
-3. Run quick test mode: `python communication_simulator_test.py --quick`
-4. Run full simulator test suite (optional): `./run_integration_tests.sh --with-simulator`
-5. Verify all tests pass 100%
-
-### Common Troubleshooting
-
-#### Server Issues
-```bash
-# Check if Python environment is set up correctly
-./run-server.sh
-
-# View recent errors
-grep "ERROR" logs/mcp_server.log | tail -20
-
-# Check virtual environment
-which python
-# Should show: .../zen-mcp-server/.zen_venv/bin/python
-```
-
-#### Test Failures
-```bash
-# First try quick test mode to see if it's a general issue
+# 详细输出模式
 python communication_simulator_test.py --quick --verbose
+```
 
-# Run individual failing test with verbose output
-python communication_simulator_test.py --individual <test_name> --verbose
+**快速模式测试覆盖**：
+- `cross_tool_continuation` - 跨工具对话记忆测试
+- `conversation_chain_validation` - 对话链和记忆验证
+- `consensus_workflow_accurate` - 共识工具工作流测试
+- `codereview_validation` - 代码审查多步骤工作流
+- `planner_validation` - 规划工具复杂工作流
+- `token_allocation_validation` - Token 分配和历史累积测试
 
-# Check server logs during test execution
+## 开发工作流
+
+### 修改代码前的检查
+1. 确保虚拟环境已激活：`source .zen_venv/bin/activate`
+2. 运行质量检查：`./code_quality_checks.sh`
+3. 检查服务器健康状态：`tail -n 50 logs/mcp_server.log`
+
+### 修改代码后的验证
+1. 再次运行质量检查：`./code_quality_checks.sh`
+2. 运行本地集成测试：`./run_integration_tests.sh`
+3. 运行快速模式验证：`python communication_simulator_test.py --quick`
+4. 如需要，运行特定测试：`python communication_simulator_test.py --individual <test_name>`
+5. 检查日志：`tail -n 100 logs/mcp_server.log`
+6. **重启 Claude 会话**以使更改生效
+
+### 提交/PR 前的最终检查
+1. 最终质量检查：`./code_quality_checks.sh`
+2. 集成测试：`./run_integration_tests.sh`
+3. 快速验证：`python communication_simulator_test.py --quick`
+4. 完整模拟器测试（可选）：`./run_integration_tests.sh --with-simulator`
+5. 确保所有测试 100% 通过
+
+## 日志管理
+
+### 主要日志文件
+```bash
+# 服务器主日志（所有活动，包括调试信息）- 20MB 限制，10 个备份
 tail -f logs/mcp_server.log
 
-# Run tests with debug output
+# 工具活动日志（仅 TOOL_CALL, TOOL_COMPLETED 等）- 20MB 限制，5 个备份
+tail -f logs/mcp_activity.log
+```
+
+### 日志查看命令
+```bash
+# 查看最近 500 行服务器日志
+tail -n 500 logs/mcp_server.log
+
+# 实时跟踪工具活动
+tail -f logs/mcp_activity.log | grep -E "(TOOL_CALL|TOOL_COMPLETED|ERROR|WARNING)"
+
+# 搜索特定模式
+grep "ERROR" logs/mcp_server.log | tail -20
+grep "codereview" logs/mcp_activity.log
+```
+
+### 程序化日志分析（测试中使用）
+```python
+# 从 simulator_tests 导入 LogUtils 类
+from simulator_tests.log_utils import LogUtils
+
+# 获取最近日志
+recent_logs = LogUtils.get_recent_server_logs(lines=500)
+
+# 检查错误
+errors = LogUtils.check_server_logs_for_errors()
+
+# 搜索特定模式
+matches = LogUtils.search_logs_for_pattern("TOOL_CALL.*debug")
+```
+
+## 核心组件理解
+
+### 对话记忆系统 (`utils/conversation_memory.py`)
+这是 Zen 的核心创新，实现了：
+- **UUID 基础的对话线程**：每个对话都有唯一标识符
+- **跨工具连续性**：从 `analyze` 开始的对话可以用 `codereview` 继续
+- **文件上下文持久化**：早期分享的文件在后续工具调用中仍然可用
+- **最新优先原则**：同一文件在多个轮次中出现时，最新轮次的引用优先
+- **自动轮次限制**：最多 20 轮对话，防止无限扩展
+
+### 模型注册表 (`providers/registry.py`)
+统一管理所有 AI 模型：
+- **API 密钥过滤**：只显示已配置提供商的模型
+- **智能路由**：模型名称自动路由到正确的 API 端点
+- **故障转移**：支持模型不可用时的降级策略
+- **动态发现**：运行时自动发现可用模型
+
+### 工作流系统 (`tools/shared/workflow/`)
+为复杂工具提供多步骤处理能力：
+- **状态机驱动**：通过置信度级别（exploring → low → medium → high → certain）跟踪进展
+- **文件去重**：智能处理相同文件在多个工作流步骤中的重复
+- **Token 管理**：在 MCP 25K token 限制内优化上下文使用
+- **累计知识**：后续步骤可以访问前面步骤的所有发现
+
+## 常见问题解决
+
+### 服务器问题
+```bash
+# 检查 Python 环境设置
+./run-server.sh
+
+# 查看最近错误
+grep "ERROR" logs/mcp_server.log | tail -20
+
+# 验证虚拟环境
+which python
+# 应该显示：.../zen-mcp-server/.zen_venv/bin/python
+```
+
+### 测试失败
+```bash
+# 首先尝试快速测试模式确认是否为普遍问题
+python communication_simulator_test.py --quick --verbose
+
+# 单独运行失败的测试，详细输出
+python communication_simulator_test.py --individual <test_name> --verbose
+
+# 测试执行期间检查服务器日志
+tail -f logs/mcp_server.log
+
+# 使用调试输出运行测试
 LOG_LEVEL=DEBUG python communication_simulator_test.py --individual <test_name>
 ```
 
-#### Linting Issues
+### 代码风格问题
 ```bash
-# Auto-fix most linting issues
+# 自动修复大部分风格问题
 ruff check . --fix
 black .
 isort .
 
-# Check what would be changed without applying
+# 检查会进行哪些更改（不应用）
 ruff check .
 black --check .
 isort --check-only .
 ```
 
-### File Structure Context
+## 环境要求
 
-- `./code_quality_checks.sh` - Comprehensive quality check script
-- `./run-server.sh` - Server setup and management
-- `communication_simulator_test.py` - End-to-end testing framework
-- `simulator_tests/` - Individual test modules
-- `tests/` - Unit test suite
-- `tools/` - MCP tool implementations
-- `providers/` - AI provider implementations
-- `systemprompts/` - System prompt definitions
-- `logs/` - Server log files
+- **Python**: 3.9+（推荐 3.12）
+- **虚拟环境**: 使用 `.zen_venv` 目录
+- **依赖管理**: 基于 requirements.txt 和 requirements-dev.txt
+- **API 密钥**: 在 .env 文件中配置至少一个提供商
+- **操作系统**: macOS, Linux, WSL 支持
 
-### Environment Requirements
+## 项目特色
 
-- Python 3.9+ with virtual environment
-- All dependencies from `requirements.txt` installed
-- Proper API keys configured in `.env` file
+### 多模型协作
+Zen 的独特优势在于能够：
+- 在单个对话中链接多个 AI 模型
+- 利用每个模型的专长（Gemini 的深度思考，O3 的推理，Flash 的速度）
+- 实现真正的 AI 间协作和知识传递
 
-This guide provides everything needed to efficiently work with the Zen MCP Server codebase using Claude. Always run quality checks before and after making changes to ensure code integrity.
+### 上下文复活魔法
+即使 Claude 的上下文重置，其他模型也能"提醒" Claude 之前的讨论内容，实现无缝对话继续。
+
+### 专业工作流
+每个工具都提供系统性的多步骤分析：
+- **代码审查**: 多轮分析，严重性分级，可操作反馈
+- **调试**: 系统性根因分析，假设跟踪，置信度评估
+- **规划**: 结构化分解，渐进式规划，依赖关系分析
+
+记住：**你在控制** - Claude 协调 AI 团队，但**你**决定工作流。精心设计强大的提示词，让 Claude 在需要时引入 Gemini、Flash、O3 或其他模型。
+
+---
+*本指南涵盖了使用 Claude Code 高效工作 with Zen MCP Server 代码库所需的一切。始终保持质量检查，以确保代码完整性。*
