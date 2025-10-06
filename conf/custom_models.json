@@ -22,6 +22,29 @@
   },
   "models": [
     {
+      "model_name": "gemini-2.5-flash",
+      "aliases": [
+        "wuzhe-flash",
+        "custom-gemini",
+        "flash"
+      ],
+      "context_window": 1048576,
+      "max_output_tokens": 8192,
+      "supports_extended_thinking": true,
+      "supports_json_mode": true,
+      "supports_function_calling": true,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": true,
+      "temperature_constraint": {
+        "type": "range",
+        "min": 0.0,
+        "max": 2.0
+      },
+      "description": "Gemini 2.5 Flash via Wuzhe Custom API - Fast, intelligent model with 1M context window and multimodal capabilities",
+      "intelligence_score": 15
+    },
+    {
       "model_name": "llama3.2",
       "aliases": [
         "local-llama",
